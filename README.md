@@ -1,4 +1,4 @@
-# sv5ui-icon
+# @sv5ui/icon
 
 Iconify icons for Svelte 5 and SvelteKit that are already in the server HTML.
 No empty space while the page loads, and no requests to `api.iconify.design`.
@@ -15,7 +15,7 @@ It works like the CSS mode of [@nuxt/icon](https://github.com/nuxt/icon), adapte
 ## Install
 
 ```bash
-pnpm add sv5ui-icon
+pnpm add @sv5ui/icon
 # one package per icon set you use
 pnpm add -D @iconify-json/lucide @iconify-json/mdi
 ```
@@ -28,7 +28,7 @@ themselves, so both are needed.
 ```ts
 // vite.config.ts
 import { sveltekit } from '@sveltejs/kit/vite'
-import { sv5uiIcon } from 'sv5ui-icon/vite'
+import { sv5uiIcon } from '@sv5ui/icon/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
@@ -39,7 +39,7 @@ export default defineConfig({
 ```ts
 // src/hooks.server.ts
 import { sequence } from '@sveltejs/kit/hooks'
-import { sv5uiIcon } from 'sv5ui-icon/server'
+import { sv5uiIcon } from '@sv5ui/icon/server'
 
 export const handle = sequence(sv5uiIcon(), yourHandle)
 // or, with no handle of your own: export const handle = sv5uiIcon()
@@ -48,14 +48,14 @@ export const handle = sequence(sv5uiIcon(), yourHandle)
 For TypeScript to know the generated modules, add once to `src/app.d.ts`:
 
 ```ts
-/// <reference types="sv5ui-icon/virtual" />
+/// <reference types="@sv5ui/icon/virtual" />
 ```
 
 ## Use
 
 ```svelte
 <script lang="ts">
-    import { Icon } from 'sv5ui-icon'
+    import { Icon } from '@sv5ui/icon'
 </script>
 
 <Icon name="lucide:house" />
@@ -88,7 +88,7 @@ For TypeScript to know the generated modules, add once to `src/app.d.ts`:
 ## With sv5ui
 
 Building with [sv5ui](https://sv5ui.vercel.app)? Keep using its own `Icon` and the icon props of its
-components. sv5ui-icon only has to hand over the icon data, so you do not need the `handle` or
+components. @sv5ui/icon only has to hand over the icon data, so you do not need the `handle` or
 the `Icon` of this package. This needs sv5ui 3.0.0 or later, which exports `registerIcons`.
 
 1. Install the icon sets you use and add the Vite plugin, as above.
@@ -135,7 +135,7 @@ All options go to the Vite plugin; the component and the handle read them from t
 | `cssLayer`           | none                           | Put icon rules in this cascade layer                                                                                                                                                                                                                     |
 | `endpoint`           | `'/_sv5ui-icon'`               | Path of the icon endpoint (the base path is added for you)                                                                                                                                                                                               |
 
-`sv5uiIcon()` from `sv5ui-icon/server` takes `{ preload?: string[]; maxIconsPerRequest?: number }`.
+`sv5uiIcon()` from `@sv5ui/icon/server` takes `{ preload?: string[]; maxIconsPerRequest?: number }`.
 `preload: ['lucide']` loads a set when the server starts, so the first request does not wait for it.
 
 ## How an icon gets to the screen
@@ -152,7 +152,7 @@ All options go to the Vite plugin; the component and the handle read them from t
 ## Differences from @nuxt/icon
 
 - Svelte 5 renders on the server synchronously, so a component cannot wait for icon data the way
-  Nuxt's `onServerPrefetch` does. sv5ui-icon renders first and adds the CSS to the HTML afterwards.
+  Nuxt's `onServerPrefetch` does. @sv5ui/icon renders first and adds the CSS to the HTML afterwards.
   The result in the browser is the same.
 - You add the `handle` yourself; Nuxt modules can add routes and plugins on their own.
 - The endpoint is served by the same `handle`, under your base path.

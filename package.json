@@ -1,5 +1,5 @@
 {
-    "name": "sv5ui-icon",
+    "name": "@sv5ui/icon",
     "version": "0.1.0",
     "description": "Iconify icons for Svelte 5 and SvelteKit that are in the server HTML: no flash, no Iconify API calls",
     "license": "MIT",
@@ -15,6 +15,13 @@
     "repository": {
         "type": "git",
         "url": "git+https://github.com/ndlabdev/sv5ui-icon.git"
+    },
+    "homepage": "https://github.com/ndlabdev/sv5ui-icon#readme",
+    "bugs": {
+        "url": "https://github.com/ndlabdev/sv5ui-icon/issues"
+    },
+    "publishConfig": {
+        "access": "public"
     },
     "scripts": {
         "dev": "vite dev",

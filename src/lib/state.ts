@@ -6,6 +6,6 @@ export function warnIfNoHandle(): void {
     state.warnedNoHandle = true
     console.warn(
         '[sv5ui-icon] The server handle is not installed, so icons are missing from the server HTML.\n' +
-            "Add it to src/hooks.server.ts: export const handle = sequence(sv5uiIcon(), ...) from 'sv5ui-icon/server'"
+            "Add it to src/hooks.server.ts: export const handle = sequence(sv5uiIcon(), ...) from '@sv5ui/icon/server'"
     )
 }

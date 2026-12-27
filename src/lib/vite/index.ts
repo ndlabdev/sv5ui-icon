@@ -63,7 +63,7 @@ function usesCloudflare(root: string): boolean {
     return Object.keys(deps).some((d) => d.startsWith('@sveltejs/adapter-cloudflare'))
 }
 
-/** Vite plugin for sv5ui-icon. Put it before `sveltekit()`. */
+/** Vite plugin for @sv5ui/icon. Put it before `sveltekit()`. */
 export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
     const {
         icons: userIcons = [],
@@ -226,8 +226,8 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
             return {
                 // The runtime imports virtual modules, which only Vite can resolve:
                 // keep the package out of dependency pre-bundling and out of SSR externals.
-                optimizeDeps: { exclude: ['sv5ui-icon'] },
-                ssr: { noExternal: ['sv5ui-icon', /^@iconify-json\//, '@iconify/json'] }
+                optimizeDeps: { exclude: ['@sv5ui/icon'] },
+                ssr: { noExternal: ['@sv5ui/icon', /^@iconify-json\//, '@iconify/json'] }
             }
         },
         configResolved(config) {

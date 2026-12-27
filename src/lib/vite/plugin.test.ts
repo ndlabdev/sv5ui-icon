@@ -42,8 +42,8 @@ const evalModule = async (code: string) =>
 describe('sv5uiIcon vite plugin', () => {
     it('keeps the runtime out of pre-bundling and SSR externals', () => {
         const config = (sv5uiIcon().config as () => Record<string, any>)()
-        expect(config.optimizeDeps.exclude).toContain('sv5ui-icon')
-        expect(config.ssr.noExternal).toContain('sv5ui-icon')
+        expect(config.optimizeDeps.exclude).toContain('@sv5ui/icon')
+        expect(config.ssr.noExternal).toContain('@sv5ui/icon')
     })
 
     it('writes the runtime config with defaults', async () => {
