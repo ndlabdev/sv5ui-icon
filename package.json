@@ -58,9 +58,9 @@
         }
     },
     "peerDependencies": {
-        "@sveltejs/kit": "^2.12.0",
+        "@sveltejs/kit": "^2.12.0 || ^3.0.0",
         "svelte": "^5.29.0",
-        "vite": "^6.0.0 || ^7.0.0"
+        "vite": "^6.0.0 || ^7.0.0 || ^8.0.0"
     },
     "dependencies": {
         "@iconify/types": "^2.0.0",

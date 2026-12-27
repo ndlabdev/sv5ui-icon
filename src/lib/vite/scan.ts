@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import { NAME_PART } from '../core/shared.js'
 
 export interface ScanOptions {
@@ -30,6 +30,29 @@ export function extractIconNames(code: string, re: RegExp, into = new Set<string
     return into
 }
 
+const DEFAULTS = {
+    dirs: ['src'],
+    extensions: ['.svelte', '.ts', '.js', '.md', '.svx'],
+    exclude: /\.(test|spec)\.[cm]?[jt]s$/
+}
+
+/** Whether the scan reads this file (absolute path). */
+export function isScanned(file: string, root: string, options: ScanOptions = {}): boolean {
+    const {
+        dirs = DEFAULTS.dirs,
+        extensions = DEFAULTS.extensions,
+        exclude = DEFAULTS.exclude
+    } = options
+    return (
+        dirs.some((d) => {
+            const path = relative(join(root, d), file)
+            return !path.startsWith('..') && !/(^|[\\/])(\.|node_modules[\\/])/.test(path)
+        }) &&
+        extensions.some((x) => file.endsWith(x)) &&
+        !exclude.test(basename(file))
+    )
+}
+
 async function* walk(dir: string, exts: string[], exclude: RegExp): AsyncGenerator<string> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
         if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
@@ -39,19 +62,23 @@ async function* walk(dir: string, exts: string[], exclude: RegExp): AsyncGenerat
     }
 }
 
+/** `createMatchRegex` without the collections the options ignore. */
+export function scanRegex(prefixes: Iterable<string>, options: ScanOptions = {}): RegExp | null {
+    const ignored = new Set(options.ignoreCollections)
+    return createMatchRegex([...prefixes].filter((p) => !ignored.has(p)))
+}
+
 export async function scanDirs(
     root: string,
     prefixes: Iterable<string>,
     options: ScanOptions = {}
 ): Promise<Set<string>> {
     const {
-        dirs = ['src'],
-        extensions = ['.svelte', '.ts', '.js', '.md', '.svx'],
-        ignoreCollections = [],
-        exclude = /\.(test|spec)\.[cm]?[jt]s$/
+        dirs = DEFAULTS.dirs,
+        extensions = DEFAULTS.extensions,
+        exclude = DEFAULTS.exclude
     } = options
-    const ignored = new Set(ignoreCollections)
-    const re = createMatchRegex([...prefixes].filter((p) => !ignored.has(p)))
+    const re = scanRegex(prefixes, options)
     const names = new Set<string>()
     if (!re) return names
     for (const d of dirs) {

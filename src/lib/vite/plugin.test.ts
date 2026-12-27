@@ -142,4 +142,58 @@ describe('sv5uiIcon vite plugin', () => {
         )
         expect((await collections.my()).icons.star).toBeDefined()
     })
+
+    describe('in dev', () => {
+        async function devServer(options: Sv5uiIconOptions = {}) {
+            const root = makeApp({ 'src/a.ts': "'lucide:house'" })
+            const { plugin, load } = setup(root, options, 'serve')
+            const listeners = new Map<string, ((file: string) => void)[]>()
+            const watcher = {
+                add: vi.fn(),
+                on(event: string, fn: (file: string) => void) {
+                    listeners.set(event, [...(listeners.get(event) ?? []), fn])
+                    return watcher
+                }
+            }
+            const send = vi.fn()
+            const invalidateModule = vi.fn()
+            const moduleGraph = { getModuleById: (id: string) => ({ id }), invalidateModule }
+            ;(plugin.configureServer as (s: unknown) => void)({
+                watcher,
+                moduleGraph,
+                ws: { send }
+            })
+            await load('virtual:sv5ui-icon/client-bundle')
+            const save = async (path: string, content: string) => {
+                mkdirSync(join(root, path, '..'), { recursive: true })
+                writeFileSync(join(root, path), content)
+                for (const fn of listeners.get('change') ?? []) fn(join(root, path))
+                await new Promise((r) => setTimeout(r, 50))
+            }
+            return { save, send, load }
+        }
+
+        it('reloads when a file starts to use an icon that is not in the bundle', async () => {
+            const { save, send, load } = await devServer()
+            await save('src/a.ts', "'lucide:house' 'lucide:bell'")
+            expect(send).toHaveBeenCalledExactlyOnceWith({ type: 'full-reload' })
+            const { icons } = await evalModule(await load('virtual:sv5ui-icon/client-bundle'))
+            expect(Object.keys(icons)).toEqual(['lucide:bell', 'lucide:house'])
+        })
+
+        it('leaves other edits to HMR', async () => {
+            const { save, send } = await devServer()
+            await save('src/a.ts', "'lucide:house' + 1")
+            await save('src/a.test.ts', "'lucide:bell'")
+            await save('other/b.ts', "'lucide:bell'")
+            await save('src/style.css', "'lucide:bell'")
+            expect(send).not.toHaveBeenCalled()
+        })
+
+        it('does not watch sources when the scan is off', async () => {
+            const { save, send } = await devServer({ scan: false })
+            await save('src/a.ts', "'lucide:bell'")
+            expect(send).not.toHaveBeenCalled()
+        })
+    })
 })

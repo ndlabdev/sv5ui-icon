@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { Plugin, ResolvedConfig } from 'vite'
+import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
 import type { IconifyIcon, IconifyJSON } from '@iconify/types'
 import { getIconData } from '@iconify/utils/lib/icon-set/get-icon'
 import { defaultConfig, splitName, type IconRuntimeConfig } from '../core/shared.js'
@@ -11,7 +11,7 @@ import {
     loadCustomCollection,
     type CustomCollection
 } from './collections.js'
-import { scanDirs, type ScanOptions } from './scan.js'
+import { extractIconNames, isScanned, scanDirs, scanRegex, type ScanOptions } from './scan.js'
 
 export type { CustomCollection, ScanOptions }
 
@@ -88,6 +88,13 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
     let remote: RemoteSource | false = false
     let custom: Promise<IconifyJSON[]> | undefined
 
+    const scanOptions: ScanOptions = typeof scan === 'object' ? scan : {}
+    /** Names found by the last scan; undefined until the bundle is first loaded. */
+    let scannedNames: Set<string> | undefined
+
+    const knownPrefixes = async () =>
+        new Set([...serverPrefixes(), ...(await loadCustom()).map((c) => c.prefix)])
+
     const loadCustom = () =>
         (custom ||= Promise.all(
             customOptions.map((c) => loadCustomCollection(c, root, (m) => vite?.logger.warn(m)))
@@ -123,10 +130,10 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
         warn(msg: string): void
     }): Promise<string> {
         const customSets = await loadCustom()
-        const known = new Set([...serverPrefixes(), ...customSets.map((c) => c.prefix)])
         const scanned = scan
-            ? await scanDirs(root, known, scan === true ? {} : scan)
+            ? await scanDirs(root, await knownPrefixes(), scanOptions)
             : new Set<string>()
+        scannedNames = scanned
         const wanted = new Set([
             ...userIcons.map((n) => n.replace(/^i-/, '')),
             ...Object.values(runtimeConfig.aliases),
@@ -162,6 +169,24 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
             `[sv5ui-icon] browser bundle: ${Object.keys(icons).length} icons, ${kb.toFixed(1)}KB`
         )
         return code
+    }
+
+    function reload(s: ViteDevServer): void {
+        for (const id of Object.values(IDS)) {
+            const mod = s.moduleGraph.getModuleById('\0' + id)
+            if (mod) s.moduleGraph.invalidateModule(mod)
+        }
+        s.ws.send({ type: 'full-reload' })
+    }
+
+    /** Dev: rebuild the bundle when a source file starts to use an icon that is not in it. */
+    async function onSourceChange(s: ViteDevServer, file: string): Promise<void> {
+        if (!scan || !scannedNames || !isScanned(file, root, scanOptions)) return
+        const re = scanRegex(await knownPrefixes(), scanOptions)
+        const code = await readFile(file, 'utf8').catch(() => '')
+        if (!re || ![...extractIconNames(code, re)].some((n) => !scannedNames!.has(n))) return
+        scannedNames = undefined
+        reload(s)
     }
 
     async function serverCollectionsCode(): Promise<string> {
@@ -229,6 +254,9 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
                 )
         },
         configureServer(s) {
+            const onSource = (file: string) => void onSourceChange(s, file)
+            s.watcher.on('add', onSource).on('change', onSource)
+
             const dirs = customOptions.map((c) => resolve(root, c.dir))
             if (!dirs.length) return
             s.watcher.add(dirs)
@@ -236,11 +264,7 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
                 if (!dirs.some((d) => file.startsWith(d)) || !file.endsWith('.svg')) return
                 custom = undefined
                 collectionData.clear()
-                for (const id of Object.values(IDS)) {
-                    const mod = s.moduleGraph.getModuleById('\0' + id)
-                    if (mod) s.moduleGraph.invalidateModule(mod)
-                }
-                s.ws.send({ type: 'full-reload' })
+                reload(s)
             }
             s.watcher.on('add', onChange).on('change', onChange).on('unlink', onChange)
         },
