@@ -85,6 +85,34 @@ For TypeScript to know the generated modules, add once to `src/app.d.ts`:
 - **SVG:** an inline `<svg>`. The server writes its `viewBox` and paths into the HTML, and the
   browser keeps them when it hydrates. Use it when you style or animate the inside of an icon.
 
+## With sv5ui
+
+Building with [sv5ui](https://sv5ui.vercel.app)? Keep using its own `Icon` and the icon props of its
+components. sv5ui-icon only has to hand over the icon data, so you do not need the `handle` or
+the `Icon` of this package. This needs sv5ui 3.0.0 or later, which exports `registerIcons`.
+
+1. Install the icon sets you use and add the Vite plugin, as above.
+2. Register the icons once, at module level of the root layout:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script lang="ts" module>
+    import { registerIcons } from 'sv5ui'
+    import { icons } from 'virtual:sv5ui-icon/client-bundle'
+
+    registerIcons(icons)
+</script>
+```
+
+Every icon named in your source, such as `<Button leadingIcon="lucide:save" />`, is now in the server
+HTML and needs no request. The icons sv5ui uses itself are already part of sv5ui.
+
+- Register in the layout, not in `hooks.server.ts`: the server and the browser need the same icons,
+  or hydration does not match.
+- A name the scan cannot see, for example one from a database, still loads from the Iconify API after
+  hydration. List the ones you know in `icons`. For names you cannot list, render that icon with the
+  `Icon` of this package and add the `handle`.
+
 ## Options
 
 All options go to the Vite plugin; the component and the handle read them from there.
@@ -138,6 +166,10 @@ All options go to the Vite plugin; the component and the handle read them from t
 - CSS-mode icons are flat images: no per-path colours or animation. Use `mode="svg"` for that.
 - Two SVG-mode copies of the same icon share element ids (gradients, masks). Icons without ids, which
   is most of them, are not affected.
+- With a strict CSP, the `handle` allows its own `<style>` by hash. You still need `img-src data:` for
+  CSS-mode icons. The `size`, `color`, `rotate` and flip props write a `style` attribute, which
+  `style-src 'self'` blocks: use classes instead, or allow it with `style-src-attr 'unsafe-inline'`.
+  A `<style>` in a later chunk of a streamed page is not covered.
 - With `ssr = false` pages, icons are drawn on the client from the bundle or the endpoint.
 
 ## Development

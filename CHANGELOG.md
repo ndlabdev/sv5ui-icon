@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Guide for using the icon bundle with sv5ui through `registerIcons`.
+- Support for Vite 8 and SvelteKit 3.
+- In dev, the page reloads when a source file starts to use an icon that is not in the bundle yet.
+
+### Fixed
+
+- An `Icon` without a `name` renders empty instead of failing the page with a 500.
+- SVG-mode icons are filled on the server when a class contains `>`, such as `[&>path]:stroke-1`.
+- CSS-mode icons show under a strict Content Security Policy. The `handle` adds the hash of its `<style>` to the policy, and the browser falls back to a constructed style sheet.
