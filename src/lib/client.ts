@@ -2,11 +2,17 @@
 // covers icons that appear later (client navigation, a name that changes).
 import type { IconifyIcon, IconifyJSON } from '@iconify/types'
 import { getIconData } from '@iconify/utils/lib/icon-set/get-icon'
-import { base } from '$app/paths'
+import * as paths from '$app/paths'
 import config from 'virtual:sv5ui-icon/config'
 import { icons as bundled } from 'virtual:sv5ui-icon/client-bundle'
 import { STYLE_ATTR, SVG_ATTR, splitName } from './core/shared.js'
 import { iconCSS, svgParts, wrapLayer } from './core/render.js'
+
+/** Base path of the app. SvelteKit 3 only has `resolve`; SvelteKit before 2.26 only has `base`. */
+function basePath(): string {
+    const { resolve, base } = paths as { resolve?: (path: string) => string; base?: string }
+    return resolve ? resolve('/').replace(/\/$/, '') : (base ?? '')
+}
 
 const loaded = new Map<string, IconifyIcon>()
 const pending = new Map<string, Promise<IconifyIcon | null>>()
@@ -55,7 +61,10 @@ function clientMayUseApi(): boolean {
 
 async function fetchCollection(prefix: string, names: string[]): Promise<IconifyJSON | null> {
     const list = names.join(',')
-    const local = await fetchJSON(`${base}${config.endpoint}/${prefix}.json?icons=${list}`, prefix)
+    const local = await fetchJSON(
+        `${basePath()}${config.endpoint}/${prefix}.json?icons=${list}`,
+        prefix
+    )
     const missing = names.filter((n) => !local || !getIconData(local, n))
     if (!missing.length || !clientMayUseApi()) return local
     const remote = await fetchJSON(
@@ -118,6 +127,7 @@ export function loadIcon(full: string): Promise<IconifyIcon | null> {
 const hasCSS = new Set<string>()
 let scanned = false
 let styleEl: HTMLStyleElement | undefined
+let adopted: CSSStyleSheet | undefined
 
 function scanServerStyles(): void {
     scanned = true
@@ -128,6 +138,11 @@ function scanServerStyles(): void {
 function insertCSS(full: string, icon: IconifyIcon): void {
     if (hasCSS.has(full)) return
     hasCSS.add(full)
+    const css = wrapLayer(iconCSS(icon, full, config), config)
+    if (adopted) {
+        adopted.insertRule(css)
+        return
+    }
     if (!styleEl) {
         styleEl = document.createElement('style')
         styleEl.setAttribute('data-sv5ui-icon-client', '')
@@ -138,7 +153,14 @@ function insertCSS(full: string, icon: IconifyIcon): void {
         if (first) document.head.insertBefore(styleEl, first)
         else document.head.appendChild(styleEl)
     }
-    styleEl.appendChild(document.createTextNode(wrapLayer(iconCSS(icon, full, config), config)))
+    styleEl.appendChild(document.createTextNode(css))
+    // A strict CSP blocks inline <style> (it then has no sheet), but not constructed sheets.
+    if (!styleEl.sheet && 'adoptedStyleSheets' in document) {
+        styleEl.remove()
+        adopted = new CSSStyleSheet()
+        adopted.insertRule(css)
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, adopted]
+    }
 }
 
 /** Make sure the CSS rule of an icon exists. Synchronous when the data is already here. */

@@ -8,6 +8,7 @@ import { collections } from 'virtual:sv5ui-icon/server-collections'
 import { CSS_ATTR, NAME_PART, PART_RE, STYLE_ATTR, SVG_ATTR, splitName } from '../core/shared.js'
 import { escapeAttr, iconCSS, svgParts, wrapLayer } from '../core/render.js'
 import { state } from '../state.js'
+import { allowStyleInMeta, allowStylesInHeaders } from './csp.js'
 
 export interface Sv5uiIconHandleOptions {
     /** Collections to load when the server starts, so the first request does not pay for it. */
@@ -123,8 +124,10 @@ async function resolveMany(fulls: Iterable<string>): Promise<Map<string, Iconify
 // ---------- HTML ----------
 
 const CSS_RE = new RegExp(`\\s${CSS_ATTR}="(${NAME_PART}:${NAME_PART})"`, 'g')
+// Attributes of one tag. A quoted value may hold `>`, e.g. `class="[&>path]:stroke-1"`.
+const ATTRS = '(?:[^>"]|"[^"]*")*?'
 const SVG_RE = new RegExp(
-    `<svg\\b([^>]*?)\\s${SVG_ATTR}="(${NAME_PART}:${NAME_PART})"([^>]*)><\\/svg>`,
+    `<svg\\b(${ATTRS})\\s${SVG_ATTR}="(${NAME_PART}:${NAME_PART})"(${ATTRS})><\\/svg>`,
     'g'
 )
 
@@ -132,8 +135,13 @@ const SVG_RE = new RegExp(
  * Add what the browser needs to draw the icons in a chunk of rendered HTML:
  * one `<style>` in `<head>` for CSS-mode icons, and the inner markup of SVG-mode icons.
  * `emitted` holds the CSS already written for this response (streamed responses come in chunks).
+ * The text of each `<style>` is added to `styles`, so the caller can allow it in the CSP.
  */
-export async function injectIcons(html: string, emitted: Set<string>): Promise<string> {
+export async function injectIcons(
+    html: string,
+    emitted: Set<string>,
+    styles: string[] = []
+): Promise<string> {
     const cssNames = new Set<string>()
     for (const m of html.matchAll(CSS_RE)) if (!emitted.has(m[1])) cssNames.add(m[1])
     const svgNames = new Set<string>()
@@ -165,7 +173,10 @@ export async function injectIcons(html: string, emitted: Set<string>): Promise<s
         names.push(full)
     }
     if (!rules.length) return html
-    const tag = `<style ${STYLE_ATTR}="${names.join(' ')}">${wrapLayer(rules.join(''), config)}</style>`
+    const css = wrapLayer(rules.join(''), config)
+    styles.push(css)
+    html = await allowStyleInMeta(html, css)
+    const tag = `<style ${STYLE_ATTR}="${names.join(' ')}">${css}</style>`
     const head = html.indexOf('</head>')
     // A later chunk of a streamed response has no <head>; a <style> in <body> still applies.
     return head === -1 ? tag + html : html.slice(0, head) + tag + html.slice(head)
@@ -223,8 +234,11 @@ export function sv5uiIcon(options: Sv5uiIconHandleOptions = {}): Handle {
         }
 
         const emitted = new Set<string>()
-        return resolve(event, {
-            transformPageChunk: ({ html }) => injectIcons(html, emitted)
+        const styles: string[] = []
+        const response = await resolve(event, {
+            transformPageChunk: ({ html }) => injectIcons(html, emitted, styles)
         })
+        await allowStylesInHeaders(response.headers, styles)
+        return response
     }
 }

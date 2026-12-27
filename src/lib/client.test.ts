@@ -12,6 +12,24 @@ const json = (data: unknown, status = 200) =>
 
 beforeEach(() => vi.unstubAllGlobals())
 
+describe('endpoint URL', () => {
+    it.each([
+        ['SvelteKit 3', { resolve: (path: string) => '/app' + path }, '/app'],
+        ['SvelteKit 2.12', { base: '/app' }, '/app'],
+        ['no base path', { resolve: (path: string) => path }, '']
+    ])('%s', async (_label, paths, base) => {
+        const fetch = vi.fn(async (_url: string) =>
+            json({ prefix: 'mdi', icons: { airplane: { body: '<path/>' } } })
+        )
+        vi.stubGlobal('fetch', fetch)
+        vi.doMock('$app/paths', () => ({ resolve: undefined, base: undefined, ...paths }))
+        const { loadIcon } = await fresh()
+        await loadIcon('mdi:airplane')
+        vi.doUnmock('$app/paths')
+        expect(fetch).toHaveBeenCalledWith(`${base}/_sv5ui-icon/mdi.json?icons=airplane`)
+    })
+})
+
 describe('CSS mode in the browser', () => {
     it('inserts the rule of a bundled icon synchronously, without a request', async () => {
         const fetch = vi.fn()

@@ -56,6 +56,11 @@ describe('Icon (server render)', () => {
         expect(html).toContain('class="iconify"')
     })
 
+    it.each([undefined, null])('renders no icon marker when the name is %s', (name) => {
+        expect(body({ name })).not.toContain('data-sv5ui-icon')
+        expect(body({ name, mode: 'svg' })).not.toContain('data-sv5ui-svg')
+    })
+
     it('warns once when the server handle is missing', async () => {
         vi.resetModules()
         const { state, warnIfNoHandle } = await import('./state.js')

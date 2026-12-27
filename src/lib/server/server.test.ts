@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RequestEvent, ResolveOptions } from '@sveltejs/kit'
 import { injectIcons, sv5uiIcon } from './index.js'
@@ -59,6 +60,15 @@ describe('injectIcons', () => {
         )
     })
 
+    it('fills SVG-mode icons whose attributes contain ">"', async () => {
+        const html = await injectIcons(
+            '<svg data-sv5ui-svg="lucide:house" class="[&amp;>path]:stroke-1"></svg><svg class="[&amp;>g]:x" data-sv5ui-svg="lucide:x"></svg>',
+            new Set()
+        )
+        expect(html.match(/data-sv5ui-filled=/g)).toHaveLength(2)
+        expect(html).toContain('class="[&amp;>path]:stroke-1"')
+    })
+
     it('ignores invalid names and pages without icons', async () => {
         const html = page('<span data-sv5ui-icon="Bad:Name"></span>')
         expect(await injectIcons(html, new Set())).toBe(html)
@@ -76,6 +86,25 @@ describe('handle', () => {
     it('marks the handle as installed', async () => {
         await run(handle, '/')
         expect(state.handle).toBe(true)
+    })
+
+    it('allows its style in the CSP header of the page', async () => {
+        const event = {
+            url: new URL('http://localhost/'),
+            request: new Request('http://localhost/')
+        }
+        const res = await handle({
+            event: event as unknown as RequestEvent,
+            resolve: (async (_: unknown, opts?: ResolveOptions) => {
+                const html = page('<span data-sv5ui-icon="lucide:house"></span>')
+                return new Response(await opts?.transformPageChunk?.({ html, done: true }), {
+                    headers: { 'content-security-policy': "style-src 'self'" }
+                })
+            }) as never
+        })
+        const css = (await res.text()).match(/<style[^>]*>(.*?)<\/style>/)![1]
+        const hash = createHash('sha256').update(css).digest('base64')
+        expect(res.headers.get('content-security-policy')).toBe(`style-src 'self' 'sha256-${hash}'`)
     })
 
     it('answers the endpoint in Iconify API format, with cache headers', async () => {

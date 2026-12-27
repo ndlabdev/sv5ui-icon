@@ -51,7 +51,11 @@ export function splitName(full: string): [string, string] | null {
 }
 
 /** Apply aliases; a leading `i-` from UnoCSS-style names is accepted too. */
-export function resolveName(name: string, aliases: Record<string, string>): string {
+export function resolveName(
+    name: string | null | undefined,
+    aliases: Record<string, string>
+): string {
+    if (typeof name !== 'string') return ''
     const bare = name.startsWith('i-') && name.includes(':') ? name.slice(2) : name
     return aliases[bare] ?? bare
 }
