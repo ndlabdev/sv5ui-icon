@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createMatchRegex, extractIconNames, scanDirs } from './scan.js'
+import { collectUse, createMatchRegex, extractIconNames, scanDirs } from './scan.js'
 
 const re = createMatchRegex(['lucide', 'mdi', 'simple-icons', 'map'])!
 
@@ -42,5 +42,45 @@ describe('scanDirs', () => {
         expect([
             ...(await scanDirs(root, ['lucide', 'mdi'], { ignoreCollections: ['mdi'] }))
         ]).toEqual(['lucide:house'])
+    })
+})
+
+describe('collectUse', () => {
+    const use = (code: string) => {
+        const { used, own } = collectUse(code, { used: new Map(), own: new Set() })
+        return { used: [...used], own: [...own] }
+    }
+
+    it.each([
+        '<Icon name="tabler:home" />',
+        '<Icon class="size-5" name={"tabler:home"} />',
+        '<ServerIcon\n    name="tabler:home"\n/>',
+        '<Button leadingIcon="tabler:home" />',
+        "<Button icon={'tabler:home'} />",
+        "const items = [{ label: 'Home', icon: 'tabler:home' }]",
+        "const icon = 'tabler:home'"
+    ])('finds the collection in %j', (code) => {
+        expect(use(code).used).toEqual([['tabler', 'tabler:home']])
+    })
+
+    it.each([
+        '<div class="hover:underline focus:outline-none"></div>',
+        "import { readFile } from 'node:fs'",
+        '<input name="user:email" />',
+        "const key = 'cache:users'",
+        '<Icon name={`tabler:${name}`} />'
+    ])('finds nothing in %j', (code) => {
+        expect(use(code).used).toEqual([])
+    })
+
+    it.each([
+        "registerIcons({ 'acme:logo': { body: '' } })",
+        "addCollection({ prefix: 'acme', icons: {} })"
+    ])('knows the app defines the collection in %j', (code) => {
+        expect(use(code).own).toEqual(['acme'])
+    })
+
+    it('does not take a ternary for a definition', () => {
+        expect(use("const icon = open ? 'tabler:x' : 'tabler:menu'").own).toEqual([])
     })
 })

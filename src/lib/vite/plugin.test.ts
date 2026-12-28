@@ -143,10 +143,60 @@ describe('sv5uiIcon vite plugin', () => {
         expect((await collections.my()).icons.star).toBeDefined()
     })
 
+    describe('icon set that is not installed', () => {
+        const warnings = async (files: Record<string, string>, options: Sv5uiIconOptions = {}) => {
+            const { load, logger } = setup(makeApp(files), options)
+            await load('virtual:sv5ui-icon/client-bundle')
+            await load('virtual:sv5ui-icon/client-bundle')
+            return logger.warn.mock.calls.map(([message]) => String(message))
+        }
+
+        it('warns once per set, with an icon name and the install command', async () => {
+            vi.stubEnv('npm_config_user_agent', 'pnpm/10.34.10 npm/? node/v22.0.0')
+            const messages = await warnings({
+                'src/a.svelte': '<Icon name="tabler:home" /><Icon name="tabler:user" />',
+                'src/b.ts': "export const items = [{ icon: 'ph:bell' }]"
+            })
+            vi.unstubAllEnvs()
+            expect(messages).toHaveLength(2)
+            expect(messages[0]).toContain('"tabler:home" is used in your source')
+            expect(messages[0]).toContain('Run: pnpm add -D @iconify-json/tabler')
+            expect(messages[1]).toContain('@iconify-json/ph')
+        })
+
+        it('suggests npm when the package manager is unknown', async () => {
+            vi.stubEnv('npm_config_user_agent', '')
+            const [message] = await warnings({ 'src/a.svelte': '<Icon name="tabler:home" />' })
+            vi.unstubAllEnvs()
+            expect(message).toContain('Run: npm install -D @iconify-json/tabler')
+        })
+
+        it('says nothing about installed, custom, registered or ignored sets', async () => {
+            const messages = await warnings(
+                {
+                    'src/a.svelte':
+                        '<Icon name="lucide:house" /><Icon name="my:star" /><Icon name="acme:logo" /><Icon name="tabler:home" />',
+                    'src/b.ts': "registerIcons({ 'acme:logo': { body: '' } })",
+                    'icons/star.svg': '<svg viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>'
+                },
+                {
+                    customCollections: [{ prefix: 'my', dir: 'icons' }],
+                    scan: { ignoreCollections: ['tabler'] }
+                }
+            )
+            expect(messages).toEqual([])
+        })
+
+        it('warns even when the set is listed in `collections`', async () => {
+            const files = { 'src/a.svelte': '<Icon name="tabler:home" />' }
+            expect(await warnings(files, { collections: ['tabler'] })).toHaveLength(1)
+        })
+    })
+
     describe('in dev', () => {
         async function devServer(options: Sv5uiIconOptions = {}) {
             const root = makeApp({ 'src/a.ts': "'lucide:house'" })
-            const { plugin, load } = setup(root, options, 'serve')
+            const { plugin, load, logger } = setup(root, options, 'serve')
             const listeners = new Map<string, ((file: string) => void)[]>()
             const watcher = {
                 add: vi.fn(),
@@ -170,7 +220,7 @@ describe('sv5uiIcon vite plugin', () => {
                 for (const fn of listeners.get('change') ?? []) fn(join(root, path))
                 await new Promise((r) => setTimeout(r, 50))
             }
-            return { save, send, load }
+            return { save, send, load, logger }
         }
 
         it('reloads when a file starts to use an icon that is not in the bundle', async () => {
@@ -179,6 +229,16 @@ describe('sv5uiIcon vite plugin', () => {
             expect(send).toHaveBeenCalledExactlyOnceWith({ type: 'full-reload' })
             const { icons } = await evalModule(await load('virtual:sv5ui-icon/client-bundle'))
             expect(Object.keys(icons)).toEqual(['lucide:bell', 'lucide:house'])
+        })
+
+        it('warns when an edit starts to use a set that is not installed', async () => {
+            const { save, logger } = await devServer()
+            expect(logger.warn).not.toHaveBeenCalled()
+            await save('src/a.svelte', '<Icon name="tabler:home" />')
+            await save('src/a.svelte', '<Icon name="tabler:home" /> ')
+            expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+                expect.stringContaining('@iconify-json/tabler is not installed')
+            )
         })
 
         it('leaves other edits to HMR', async () => {

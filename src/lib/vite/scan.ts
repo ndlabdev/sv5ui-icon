@@ -53,6 +53,44 @@ export function isScanned(file: string, root: string, options: ScanOptions = {})
     )
 }
 
+const ICON_USES = [
+    // <Icon name="lucide:house">
+    new RegExp(
+        `<(?:[A-Z]\\w*)?Icon\\b[^>]*?\\sname=\\{?\\s*["'\`](?:i-)?(${NAME_PART}):(${NAME_PART})["'\`]`,
+        'g'
+    ),
+    // icon="lucide:house", leadingIcon={'lucide:house'}, { icon: 'lucide:house' }
+    new RegExp(
+        `\\b(?:icon|\\w+Icon)["']?\\s*[=:]\\s*\\{?\\s*["'\`](?:i-)?(${NAME_PART}):(${NAME_PART})["'\`]`,
+        'g'
+    )
+]
+const OWN_ICONS = [
+    // registerIcons({ 'acme:logo': { ... } })
+    new RegExp(`[{,]\\s*["'](${NAME_PART}):${NAME_PART}["']\\s*:`, 'g'),
+    // addCollection({ prefix: 'acme', ... })
+    new RegExp(`\\bprefix\\s*:\\s*["'](${NAME_PART})["']`, 'g')
+]
+
+/** Collections that source files use, and the ones they define themselves. */
+export interface CollectionUse {
+    /** Collection prefix, and the first icon name seen with it. */
+    used: Map<string, string>
+    own: Set<string>
+}
+
+/**
+ * Collect the collections a file uses, whether installed or not. Only looks where an icon name
+ * is expected, because `hover:underline` and `node:fs` look like icon names too.
+ */
+export function collectUse(code: string, into: CollectionUse): CollectionUse {
+    for (const re of ICON_USES)
+        for (const [, prefix, name] of code.matchAll(re))
+            if (!into.used.has(prefix)) into.used.set(prefix, `${prefix}:${name}`)
+    for (const re of OWN_ICONS) for (const [, prefix] of code.matchAll(re)) into.own.add(prefix)
+    return into
+}
+
 async function* walk(dir: string, exts: string[], exclude: RegExp): AsyncGenerator<string> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
         if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
@@ -71,7 +109,8 @@ export function scanRegex(prefixes: Iterable<string>, options: ScanOptions = {})
 export async function scanDirs(
     root: string,
     prefixes: Iterable<string>,
-    options: ScanOptions = {}
+    options: ScanOptions = {},
+    use?: CollectionUse
 ): Promise<Set<string>> {
     const {
         dirs = DEFAULTS.dirs,
@@ -80,12 +119,15 @@ export async function scanDirs(
     } = options
     const re = scanRegex(prefixes, options)
     const names = new Set<string>()
-    if (!re) return names
+    if (!re && !use) return names
     for (const d of dirs) {
         const dir = join(root, d)
         if (!existsSync(dir)) continue
-        for await (const file of walk(dir, extensions, exclude))
-            extractIconNames(await readFile(file, 'utf8'), re, names)
+        for await (const file of walk(dir, extensions, exclude)) {
+            const code = await readFile(file, 'utf8')
+            if (re) extractIconNames(code, re, names)
+            if (use) collectUse(code, use)
+        }
     }
     return names
 }

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Guide for using the icon bundle with sv5ui through `registerIcons`.
 - Support for Vite 8 and SvelteKit 3.
+- A warning, with the install command, when the source uses an icon set that is not installed.
 - In dev, the page reloads when a source file starts to use an icon that is not in the bundle yet.
 
 ### Fixed

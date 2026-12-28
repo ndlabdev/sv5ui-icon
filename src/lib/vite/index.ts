@@ -11,7 +11,15 @@ import {
     loadCustomCollection,
     type CustomCollection
 } from './collections.js'
-import { extractIconNames, isScanned, scanDirs, scanRegex, type ScanOptions } from './scan.js'
+import {
+    collectUse,
+    extractIconNames,
+    isScanned,
+    scanDirs,
+    scanRegex,
+    type CollectionUse,
+    type ScanOptions
+} from './scan.js'
 
 export type { CustomCollection, ScanOptions }
 
@@ -63,6 +71,15 @@ function usesCloudflare(root: string): boolean {
     return Object.keys(deps).some((d) => d.startsWith('@sveltejs/adapter-cloudflare'))
 }
 
+/** `<root> <prefix>` already reported: one build loads the plugin and the bundle several times. */
+const reported = new Set<string>()
+
+function installCommand(prefix: string): string {
+    const manager = (process.env.npm_config_user_agent ?? '').split('/')[0]
+    const add = ['pnpm', 'yarn', 'bun'].includes(manager) ? `${manager} add` : 'npm install'
+    return `${add} -D @iconify-json/${prefix}`
+}
+
 /** Vite plugin for @sv5ui/icon. Put it before `sveltekit()`. */
 export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
     const {
@@ -91,6 +108,8 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
     const scanOptions: ScanOptions = typeof scan === 'object' ? scan : {}
     /** Names found by the last scan; undefined until the bundle is first loaded. */
     let scannedNames: Set<string> | undefined
+    /** Collections the app defines itself, in any file. */
+    const ownPrefixes = new Set<string>()
 
     const knownPrefixes = async () =>
         new Set([...serverPrefixes(), ...(await loadCustom()).map((c) => c.prefix)])
@@ -125,15 +144,37 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
         return p
     }
 
+    function warnNotInstalled(use: CollectionUse): void {
+        for (const [prefix, name] of use.used) {
+            const key = `${root} ${prefix}`
+            if (
+                reported.has(key) ||
+                use.own.has(prefix) ||
+                scanOptions.ignoreCollections?.includes(prefix) ||
+                customOptions.some((c) => c.prefix === prefix) ||
+                (remote && onlyCollections?.includes(prefix)) ||
+                findCollectionFile(prefix, root)
+            )
+                continue
+            reported.add(key)
+            vite?.logger.warn(
+                `[sv5ui-icon] "${name}" is used in your source, but @iconify-json/${prefix} is not installed, ` +
+                    `so its icons show late. Run: ${installCommand(prefix)}`
+            )
+        }
+    }
+
     async function clientBundleCode(ctx: {
         error(msg: string): never
         warn(msg: string): void
     }): Promise<string> {
         const customSets = await loadCustom()
+        const use: CollectionUse = { used: new Map(), own: ownPrefixes }
         const scanned = scan
-            ? await scanDirs(root, await knownPrefixes(), scanOptions)
+            ? await scanDirs(root, await knownPrefixes(), scanOptions, use)
             : new Set<string>()
         scannedNames = scanned
+        warnNotInstalled(use)
         const wanted = new Set([
             ...userIcons.map((n) => n.replace(/^i-/, '')),
             ...Object.values(runtimeConfig.aliases),
@@ -184,6 +225,7 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
         if (!scan || !scannedNames || !isScanned(file, root, scanOptions)) return
         const re = scanRegex(await knownPrefixes(), scanOptions)
         const code = await readFile(file, 'utf8').catch(() => '')
+        warnNotInstalled(collectUse(code, { used: new Map(), own: ownPrefixes }))
         if (!re || ![...extractIconNames(code, re)].some((n) => !scannedNames!.has(n))) return
         scannedNames = undefined
         reload(s)

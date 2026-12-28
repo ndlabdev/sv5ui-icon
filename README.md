@@ -109,6 +109,8 @@ HTML and needs no request. The icons sv5ui uses itself are already part of sv5ui
 
 - Register in the layout, not in `hooks.server.ts`: the server and the browser need the same icons,
   or hydration does not match.
+- Install one `@iconify-json/<set>` package per icon set, as a dev dependency. Without it the icons of
+  that set still show, but late. The plugin warns when your source uses a set that is not installed.
 - A name the scan cannot see, for example one from a database, still loads from the Iconify API after
   hydration. List the ones you know in `icons`. For names you cannot list, render that icon with the
   `Icon` of this package and add the `handle`.
