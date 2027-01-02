@@ -25,6 +25,8 @@ pnpm add -D @iconify-json/lucide @iconify-json/mdi
 Two lines: a Vite plugin and a server `handle`. SvelteKit libraries cannot add hooks or routes by
 themselves, so both are needed.
 
+With sv5ui you only need the plugin: see [With sv5ui](#with-sv5ui).
+
 ```ts
 // vite.config.ts
 import { sveltekit } from '@sveltejs/kit/vite'
@@ -43,12 +45,6 @@ import { sv5uiIcon } from '@sv5ui/icon/server'
 
 export const handle = sequence(sv5uiIcon(), yourHandle)
 // or, with no handle of your own: export const handle = sv5uiIcon()
-```
-
-For TypeScript to know the generated modules, add once to `src/app.d.ts`:
-
-```ts
-/// <reference types="@sv5ui/icon/virtual" />
 ```
 
 ## Use
@@ -87,55 +83,48 @@ For TypeScript to know the generated modules, add once to `src/app.d.ts`:
 
 ## With sv5ui
 
-Building with [sv5ui](https://sv5ui.vercel.app)? Keep using its own `Icon` and the icon props of its
-components. @sv5ui/icon only has to hand over the icon data, so you do not need the `handle` or
-the `Icon` of this package. This needs sv5ui 3.0.0 or later, which exports `registerIcons`.
+Building with [sv5ui](https://sv5ui.vercel.app) 2.13 or later? Install the icon sets you use and add
+the Vite plugin, as above. That is all: no `handle`, and you keep using the `Icon`
+and the icon props of sv5ui.
 
-1. Install the icon sets you use and add the Vite plugin, as above.
-2. Register the icons once, at module level of the root layout:
-
-```svelte
-<!-- src/routes/+layout.svelte -->
-<script lang="ts" module>
-    import { registerIcons } from 'sv5ui'
-    import { icons } from 'virtual:sv5ui-icon/client-bundle'
-
-    registerIcons(icons)
-</script>
-```
-
-Every icon named in your source, such as `<Button leadingIcon="lucide:save" />`, is now in the server
+Every icon named in your source, such as `<Button leadingIcon="lucide:save" />`, is then in the server
 HTML and needs no request. The icons sv5ui uses itself are already part of sv5ui.
 
-- Register in the layout, not in `hooks.server.ts`: the server and the browser need the same icons,
-  or hydration does not match.
+- The plugin does this when your `package.json` lists `sv5ui`. It adds one import to your layouts that
+  passes the icon data to the `registerIcons` of sv5ui, on the server and in the browser.
+- Icons you register yourself in the root layout still work, and win over an icon with the same name.
 - Install one `@iconify-json/<set>` package per icon set, as a dev dependency. Without it the icons of
   that set still show, but late. The plugin warns when your source uses a set that is not installed.
 - A name the scan cannot see, for example one from a database, still loads from the Iconify API after
   hydration. List the ones you know in `icons`. For names you cannot list, render that icon with the
   `Icon` of this package and add the `handle`.
 
+To register the icons yourself, set `sv5ui: false` and pass `icons` from
+`virtual:sv5ui-icon/client-bundle` to `registerIcons`, in a `<script module>` of the root layout. For its
+types, add `/// <reference types="@sv5ui/icon/virtual" />` to `src/app.d.ts`.
+
 ## Options
 
 All options go to the Vite plugin; the component and the handle read them from there.
 
-| Option               | Default                        | What it does                                                                                                                                                                                                                                             |
-| -------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`               | `'css'`                        | Default render mode                                                                                                                                                                                                                                      |
-| `aliases`            | `{}`                           | Other names, e.g. `{ close: 'lucide:x' }`                                                                                                                                                                                                                |
-| `icons`              | `[]`                           | Icons always in the browser bundle. The build fails if one does not exist                                                                                                                                                                                |
-| `scan`               | `true`                         | Find literal names like `"lucide:house"` in `src` (`.svelte .ts .js .md .svx`, not test files) and bundle them for the browser. Object form: `{ dirs, extensions, ignoreCollections, exclude }`                                                          |
-| `sizeLimitKb`        | `256`                          | Max size of that browser bundle, KB uncompressed. The build fails above it and warns above 75%. `0` turns the check off. Most icons are 0.2–1 KB; logos can be several KB                                                                                |
-| `serverBundle`       | `'auto'`                       | `'local'`: installed `@iconify-json/*`, one lazy chunk per set. `'remote'`: fetched at runtime from jsDelivr, for edge runtimes. `{ remote: 'unpkg' \| 'github-raw' \| (prefix) => url }`. `'auto'`: remote when the app depends on a Cloudflare adapter |
-| `collections`        | every installed set            | Limit the sets the server can serve                                                                                                                                                                                                                      |
-| `customCollections`  | `[]`                           | `[{ prefix: 'my', dir: 'src/icons', recursive?: true }]`: a folder of SVG files becomes `my:file-name`                                                                                                                                                   |
-| `fallbackToApi`      | `true`                         | When a set is not installed, ask the Iconify API (`'server-only'`, `'client-only'` or `false`)                                                                                                                                                           |
-| `iconifyApiEndpoint` | `'https://api.iconify.design'` |                                                                                                                                                                                                                                                          |
-| `fetchTimeout`       | `1500`                         | How long the server waits for the Iconify API while rendering (ms)                                                                                                                                                                                       |
-| `classPrefix`        | `'i-'`                         | Class of CSS-mode icons: `i-lucide:house`                                                                                                                                                                                                                |
-| `cssWherePseudo`     | `true`                         | Wrap rules in `:where()` so any class of yours wins                                                                                                                                                                                                      |
-| `cssLayer`           | none                           | Put icon rules in this cascade layer                                                                                                                                                                                                                     |
-| `endpoint`           | `'/_sv5ui-icon'`               | Path of the icon endpoint (the base path is added for you)                                                                                                                                                                                               |
+| Option               | Default                            | What it does                                                                                                                                                                                                                                             |
+| -------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`               | `'css'`                            | Default render mode                                                                                                                                                                                                                                      |
+| `aliases`            | `{}`                               | Other names, e.g. `{ close: 'lucide:x' }`                                                                                                                                                                                                                |
+| `icons`              | `[]`                               | Icons always in the browser bundle. The build fails if one does not exist                                                                                                                                                                                |
+| `scan`               | `true`                             | Find literal names like `"lucide:house"` in `src` (`.svelte .ts .js .md .svx`, not test files) and bundle them for the browser. Object form: `{ dirs, extensions, ignoreCollections, exclude }`                                                          |
+| `sizeLimitKb`        | `256`                              | Max size of that browser bundle, KB uncompressed. The build fails above it and warns above 75%. `0` turns the check off. Most icons are 0.2–1 KB; logos can be several KB                                                                                |
+| `serverBundle`       | `'auto'`                           | `'local'`: installed `@iconify-json/*`, one lazy chunk per set. `'remote'`: fetched at runtime from jsDelivr, for edge runtimes. `{ remote: 'unpkg' \| 'github-raw' \| (prefix) => url }`. `'auto'`: remote when the app depends on a Cloudflare adapter |
+| `collections`        | every installed set                | Limit the sets the server can serve                                                                                                                                                                                                                      |
+| `customCollections`  | `[]`                               | `[{ prefix: 'my', dir: 'src/icons', recursive?: true }]`: a folder of SVG files becomes `my:file-name`                                                                                                                                                   |
+| `sv5ui`              | on when `package.json` lists sv5ui | Hand the icons to sv5ui for you. `false` turns it off, `true` turns it on when sv5ui is not in the `package.json` of the app                                                                                                                             |
+| `fallbackToApi`      | `true`                             | When a set is not installed, ask the Iconify API (`'server-only'`, `'client-only'` or `false`)                                                                                                                                                           |
+| `iconifyApiEndpoint` | `'https://api.iconify.design'`     |                                                                                                                                                                                                                                                          |
+| `fetchTimeout`       | `1500`                             | How long the server waits for the Iconify API while rendering (ms)                                                                                                                                                                                       |
+| `classPrefix`        | `'i-'`                             | Class of CSS-mode icons: `i-lucide:house`                                                                                                                                                                                                                |
+| `cssWherePseudo`     | `true`                             | Wrap rules in `:where()` so any class of yours wins                                                                                                                                                                                                      |
+| `cssLayer`           | none                               | Put icon rules in this cascade layer                                                                                                                                                                                                                     |
+| `endpoint`           | `'/_sv5ui-icon'`                   | Path of the icon endpoint (the base path is added for you)                                                                                                                                                                                               |
 
 `sv5uiIcon()` from `@sv5ui/icon/server` takes `{ preload?: string[]; maxIconsPerRequest?: number }`.
 `preload: ['lucide']` loads a set when the server starts, so the first request does not wait for it.

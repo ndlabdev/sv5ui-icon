@@ -11,6 +11,7 @@ import {
     loadCustomCollection,
     type CustomCollection
 } from './collections.js'
+import { addModuleImport, isLayout, outdatedSv5ui, usesSv5ui } from './register.js'
 import {
     collectUse,
     extractIconNames,
@@ -43,12 +44,19 @@ export interface Sv5uiIconOptions extends Partial<IconRuntimeConfig> {
     collections?: string[]
     /** Your own SVG folders as collections. Every icon in them goes into the browser bundle too. */
     customCollections?: CustomCollection[]
+    /**
+     * Register the browser bundle with sv5ui, so its `Icon` and icon props have the data on the
+     * server and in the browser. `false` leaves it to you.
+     * @default true when the app's package.json lists sv5ui
+     */
+    sv5ui?: boolean
 }
 
 const IDS = {
     config: 'virtual:sv5ui-icon/config',
     client: 'virtual:sv5ui-icon/client-bundle',
-    server: 'virtual:sv5ui-icon/server-collections'
+    server: 'virtual:sv5ui-icon/server-collections',
+    register: 'virtual:sv5ui-icon/register'
 } as const
 
 function remoteUrl(source: RemoteSource, prefix: string): string {
@@ -89,6 +97,7 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
         serverBundle = 'auto',
         collections: onlyCollections,
         customCollections: customOptions = [],
+        sv5ui,
         ...runtime
     } = options
 
@@ -103,6 +112,7 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
     let vite: ResolvedConfig | undefined
     let installed: string[] = []
     let remote: RemoteSource | false = false
+    let register = false
     let custom: Promise<IconifyJSON[]> | undefined
 
     const scanOptions: ScanOptions = typeof scan === 'object' ? scan : {}
@@ -281,6 +291,14 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
                 config.logger.warn(
                     '[sv5ui-icon] @iconify/json is installed, so every icon set is in the server build. Set `collections` to the ones you use.'
                 )
+            register = sv5ui ?? usesSv5ui(root)
+            const outdated = register && outdatedSv5ui(root)
+            if (outdated) {
+                register = false
+                config.logger.warn(
+                    `[sv5ui-icon] sv5ui ${outdated} cannot register icons, so they show late. Update sv5ui to 2.13 or later.`
+                )
+            }
             const mode = typeof serverBundle === 'object' ? 'remote' : serverBundle
             const isRemote =
                 mode === 'remote' ||
@@ -311,12 +329,22 @@ export function sv5uiIcon(options: Sv5uiIconOptions = {}): Plugin {
             s.watcher.on('add', onChange).on('change', onChange).on('unlink', onChange)
         },
         resolveId(id) {
-            if (id === IDS.config || id === IDS.client || id === IDS.server) return '\0' + id
+            if (Object.values<string>(IDS).includes(id)) return '\0' + id
         },
         async load(id) {
             if (id === '\0' + IDS.config) return `export default ${JSON.stringify(runtimeConfig)}`
             if (id === '\0' + IDS.client) return clientBundleCode(this)
             if (id === '\0' + IDS.server) return serverCollectionsCode()
+            if (id === '\0' + IDS.register)
+                return [
+                    "import { registerIcons } from 'sv5ui'",
+                    `import { icons } from '${IDS.client}'`,
+                    'registerIcons(icons)'
+                ].join('\n')
+        },
+        transform(code, id) {
+            if (register && isLayout(id))
+                return { code: addModuleImport(code, IDS.register), map: null }
         }
     }
 }
