@@ -1,4 +1,4 @@
-import type { Handle } from '@sveltejs/kit'
+import type { sequence } from '@sveltejs/kit/hooks'
 import type { IconifyIcon, IconifyJSON } from '@iconify/types'
 import { DEV } from 'esm-env'
 import { getIconData } from '@iconify/utils/lib/icon-set/get-icon'
@@ -9,6 +9,9 @@ import { CSS_ATTR, NAME_PART, PART_RE, STYLE_ATTR, SVG_ATTR, splitName } from '.
 import { escapeAttr, iconCSS, svgParts, wrapLayer } from '../core/render.js'
 import { state } from '../state.js'
 import { allowStyleInMeta, allowStylesInHeaders } from './csp.js'
+
+/** SvelteKit 3 moved this type to another module, so it is read from a function both versions have. */
+type Handle = Parameters<typeof sequence>[number]
 
 export interface Sv5uiIconHandleOptions {
     /** Collections to load when the server starts, so the first request does not pay for it. */

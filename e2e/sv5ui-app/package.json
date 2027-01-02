@@ -1,0 +1,8 @@
+{
+    "name": "sv5ui-app",
+    "private": true,
+    "type": "module",
+    "dependencies": {
+        "sv5ui": "*"
+    }
+}

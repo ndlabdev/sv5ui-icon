@@ -6,7 +6,9 @@ export default defineConfig({
     plugins: [
         sv5uiIcon({
             aliases: { close: 'lucide:x' },
-            customCollections: [{ prefix: 'demo', dir: 'src/icons' }]
+            customCollections: [{ prefix: 'demo', dir: 'src/icons' }],
+            // The playground shows this package on its own; e2e/sv5ui-app uses it with sv5ui
+            sv5ui: false
         }),
         sveltekit()
     ],

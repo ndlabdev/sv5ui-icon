@@ -15,7 +15,7 @@ export interface CustomCollection {
 }
 
 /** Every `node_modules` folder from `root` up to the file system root. */
-function nodeModulesDirs(root: string): string[] {
+export function nodeModulesDirs(root: string): string[] {
     const dirs: string[] = []
     for (let dir = root; ; dir = dirname(dir)) {
         const nm = join(dir, 'node_modules')
